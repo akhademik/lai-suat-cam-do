@@ -1,4 +1,4 @@
-import type { TheAsset, TheAssetItem } from '../types/pawn-shop'
+import type { LegacyAssetItem, TheAsset, TheAssetItem } from '../types/pawn-shop'
 import {
   calculateInterestAmount,
   calculatePawnDays,
@@ -35,16 +35,10 @@ export const final_money = (pawn_money_str: string, interest: number) => {
 }
 
 export const resolve_item_days = (item: TheAssetItem): number => {
-  if (item.pawn_date !== undefined && item.redemption_date !== undefined) {
-    const pawnDate = item.pawn_date instanceof Date ? item.pawn_date : new Date(item.pawn_date)
-    const redemptionDate =
-      item.redemption_date instanceof Date ? item.redemption_date : new Date(item.redemption_date)
-    return total_pawn_days(pawnDate, redemptionDate)
-  }
-  if (!Number.isInteger(item.total_days) || item.total_days < 1) {
-    throw new Error('Số ngày tính lãi không hợp lệ')
-  }
-  return item.total_days
+  const pawnDate = item.pawn_date instanceof Date ? item.pawn_date : new Date(item.pawn_date)
+  const redemptionDate =
+    item.redemption_date instanceof Date ? item.redemption_date : new Date(item.redemption_date)
+  return total_pawn_days(pawnDate, redemptionDate)
 }
 
 export const calculate_multiple_totals = (
@@ -131,29 +125,42 @@ export const init_asset = (): TheAsset => {
   }
 }
 
-export const init_asset_array = (): TheAssetItem[] => {
+export const load_asset_array_state = (): {
+  items: TheAssetItem[]
+  legacyItems: LegacyAssetItem[]
+} => {
   if (typeof sessionStorage === 'undefined') {
-    return []
+    return { items: [], legacyItems: [] }
   }
 
   const saved_array = sessionStorage.getItem('asset-array')
   if (!saved_array) {
-    return []
+    return { items: [], legacyItems: [] }
   }
 
   try {
     const parsed = JSON.parse(saved_array)
     if (!Array.isArray(parsed)) {
-      return []
+      return { items: [], legacyItems: [] }
     }
 
-    const hydrated: TheAssetItem[] = []
+    const items: TheAssetItem[] = []
+    const legacyItems: LegacyAssetItem[] = []
+
     for (const entry of parsed) {
       if (!entry || typeof entry !== 'object') continue
       const item = entry as Partial<TheAssetItem>
       if (typeof item.id !== 'string' || typeof item.pawn_money !== 'string') continue
+
+      const formattedMoney = format_money_input(item.pawn_money)
       if (!item.pawn_date || !item.redemption_date) {
-        // Ignore legacy cached entries that lack pawn/redemption dates so stale total_days is never reused
+        if (formattedMoney) {
+          // Preserve legacy entries' amounts for explicit user re-dating, without reusing stale total_days
+          legacyItems.push({
+            id: item.id,
+            pawn_money: formattedMoney,
+          })
+        }
         continue
       }
 
@@ -163,9 +170,9 @@ export const init_asset_array = (): TheAssetItem[] => {
 
       try {
         const recalculatedDays = total_pawn_days(pawn_date, redemption_date)
-        hydrated.push({
+        items.push({
           id: item.id,
-          pawn_money: format_money_input(item.pawn_money),
+          pawn_money: formattedMoney,
           total_days: recalculatedDays,
           pawn_date,
           redemption_date,
@@ -175,8 +182,12 @@ export const init_asset_array = (): TheAssetItem[] => {
       }
     }
 
-    return hydrated
+    return { items, legacyItems }
   } catch {
-    return []
+    return { items: [], legacyItems: [] }
   }
+}
+
+export const init_asset_array = (): TheAssetItem[] => {
+  return load_asset_array_state().items
 }

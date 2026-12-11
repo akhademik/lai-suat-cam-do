@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { INTEREST_RATES } from '../src/lib/config/interest-rates'
+import type { TheAssetItem } from '../src/lib/types/pawn-shop'
 import {
   calculate_multiple_totals,
   final_interest,
   final_money,
   init_asset,
   init_asset_array,
+  load_asset_array_state,
   resolve_item_days,
   total_pawn_days,
 } from '../src/lib/utils/form-helper'
@@ -201,11 +203,20 @@ describe('Pawn interest calculation and rounding', () => {
     }
   })
 
-  it('rejects invalid day counts or negative/invalid principal', () => {
+  it('rejects invalid day counts, missing dates on item, or negative/invalid principal', () => {
     assert.throws(() => final_interest('10,000,000', 0, 0.05), /Số ngày tính lãi không hợp lệ/)
     assert.throws(() => final_interest('10,000,000', -3, 0.05), /Số ngày tính lãi không hợp lệ/)
     assert.throws(() => calculateInterestAmount(-1000, 0.05, 1), /Số tiền cầm không hợp lệ/)
     assert.throws(() => parseMoneyValue('abc'), /Số tiền cầm không hợp lệ/)
+    assert.throws(
+      () =>
+        resolve_item_days({
+          id: 'missing-dates',
+          pawn_money: '10,000,000',
+          total_days: 10,
+        } as unknown as TheAssetItem),
+      /không hợp lệ/
+    )
   })
 })
 
@@ -237,13 +248,13 @@ describe('sessionStorage hydration safety', () => {
     assert.equal(asset.pawn_money, '10,000,000')
   })
 
-  it('recalculates asset-array total_days from saved dates and discards legacy items missing dates', () => {
+  it('recalculates valid asset-array items and preserves legacy items lacking dates for explicit migration', () => {
     const mockStorage = createMockSessionStorage({
       'asset-array': JSON.stringify([
         {
           id: 'legacy-no-dates',
           pawn_money: '10,000,000',
-          total_days: 10, // stale old value without dates -> must be dropped
+          total_days: 10, // stale old value without dates -> kept in legacyItems without total_days
         },
         {
           id: 'valid-with-stale-days',
@@ -263,9 +274,18 @@ describe('sessionStorage hydration safety', () => {
     })
     globalThis.sessionStorage = mockStorage as unknown as Storage
 
-    const items = init_asset_array()
-    assert.equal(items.length, 1)
-    assert.equal(items[0].id, 'valid-with-stale-days')
-    assert.equal(items[0].total_days, 43)
+    const state = load_asset_array_state()
+    assert.equal(state.items.length, 1)
+    assert.equal(state.items[0].id, 'valid-with-stale-days')
+    assert.equal(state.items[0].total_days, 43)
+
+    assert.equal(state.legacyItems.length, 1)
+    assert.equal(state.legacyItems[0].id, 'legacy-no-dates')
+    assert.equal(state.legacyItems[0].pawn_money, '10,000,000')
+
+    const itemsOnly = init_asset_array()
+    assert.equal(itemsOnly.length, 1)
+    assert.equal(itemsOnly[0].id, 'valid-with-stale-days')
+    assert.equal(itemsOnly[0].total_days, 43)
   })
 })
