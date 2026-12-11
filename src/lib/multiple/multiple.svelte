@@ -80,9 +80,9 @@
     {#if legacy_items.length > 0}
       <div class="flex flex-col gap-2 border border-yellow-400 bg-slate-800/60 p-2 text-sm">
         <p class="text-yellow-300">
-          Có {legacy_items.length} khoản cầm cũ ({legacy_items
+          Có {legacy_items.length} khoản cầm đã lưu ({legacy_items
             .map(item => item.pawn_money)
-            .join(', ')}) chưa có ngày cầm/chuộc nên chưa thể tính lại lãi chính xác.
+            .join(', ')}) thiếu ngày hoặc có ngày không hợp lệ nên chưa thể tính lại lãi chính xác.
         </p>
         <div class="flex flex-wrap gap-2">
           <button

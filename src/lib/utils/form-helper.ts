@@ -146,6 +146,12 @@ export const load_asset_array_state = (): {
 
     const items: TheAssetItem[] = []
     const legacyItems: LegacyAssetItem[] = []
+    const pushLegacyIfNonEmpty = (id: string, pawn_money: string) => {
+      if (pawn_money) {
+        // Preserve entries with missing/invalid/reversed dates for explicit user re-dating, without reusing stale total_days
+        legacyItems.push({ id, pawn_money })
+      }
+    }
 
     for (const entry of parsed) {
       if (!entry || typeof entry !== 'object') continue
@@ -154,19 +160,16 @@ export const load_asset_array_state = (): {
 
       const formattedMoney = format_money_input(item.pawn_money)
       if (!item.pawn_date || !item.redemption_date) {
-        if (formattedMoney) {
-          // Preserve legacy entries' amounts for explicit user re-dating, without reusing stale total_days
-          legacyItems.push({
-            id: item.id,
-            pawn_money: formattedMoney,
-          })
-        }
+        pushLegacyIfNonEmpty(item.id, formattedMoney)
         continue
       }
 
       const pawn_date = new Date(item.pawn_date)
       const redemption_date = new Date(item.redemption_date)
-      if (!is_valid_date(pawn_date) || !is_valid_date(redemption_date)) continue
+      if (!is_valid_date(pawn_date) || !is_valid_date(redemption_date)) {
+        pushLegacyIfNonEmpty(item.id, formattedMoney)
+        continue
+      }
 
       try {
         const recalculatedDays = total_pawn_days(pawn_date, redemption_date)
@@ -178,7 +181,7 @@ export const load_asset_array_state = (): {
           redemption_date,
         })
       } catch {
-        // Ignore entries whose redemption date precedes pawn date
+        pushLegacyIfNonEmpty(item.id, formattedMoney)
       }
     }
 

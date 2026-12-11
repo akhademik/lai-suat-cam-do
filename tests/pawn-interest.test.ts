@@ -248,13 +248,20 @@ describe('sessionStorage hydration safety', () => {
     assert.equal(asset.pawn_money, '10,000,000')
   })
 
-  it('recalculates valid asset-array items and preserves legacy items lacking dates for explicit migration', () => {
+  it('recalculates valid asset-array items and preserves entries with missing, invalid, or reversed dates in legacyItems', () => {
     const mockStorage = createMockSessionStorage({
       'asset-array': JSON.stringify([
         {
           id: 'legacy-no-dates',
           pawn_money: '10,000,000',
           total_days: 10, // stale old value without dates -> kept in legacyItems without total_days
+        },
+        {
+          id: 'invalid-dates',
+          pawn_money: '7,000,000',
+          total_days: 15,
+          pawn_date: 'not-a-date',
+          redemption_date: localDate(2026, 12, 10).toISOString(),
         },
         {
           id: 'valid-with-stale-days',
@@ -279,9 +286,13 @@ describe('sessionStorage hydration safety', () => {
     assert.equal(state.items[0].id, 'valid-with-stale-days')
     assert.equal(state.items[0].total_days, 43)
 
-    assert.equal(state.legacyItems.length, 1)
+    assert.equal(state.legacyItems.length, 3)
     assert.equal(state.legacyItems[0].id, 'legacy-no-dates')
     assert.equal(state.legacyItems[0].pawn_money, '10,000,000')
+    assert.equal(state.legacyItems[1].id, 'invalid-dates')
+    assert.equal(state.legacyItems[1].pawn_money, '7,000,000')
+    assert.equal(state.legacyItems[2].id, 'reversed-dates')
+    assert.equal(state.legacyItems[2].pawn_money, '5,000,000')
 
     const itemsOnly = init_asset_array()
     assert.equal(itemsOnly.length, 1)
