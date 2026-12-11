@@ -6,7 +6,7 @@ export const INTEREST_ROUNDING_UNIT = 1000
  * Normalize a Date to UTC midnight of its local calendar date to avoid
  * hour-of-day, timezone offset, and DST drift when subtracting dates.
  */
-function toCalendarUtcMs(date: Date, label: string): number {
+function toCalendarUtcMs(date: Date | null | undefined, label: string): number {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
     throw new Error(`${label} không hợp lệ`)
   }
@@ -17,7 +17,10 @@ function toCalendarUtcMs(date: Date, label: string): number {
  * Calculate billable pawn days: max(1, calendarDays(pawnDate -> redemptionDate)).
  * Throws if either date is invalid or if redemptionDate is before pawnDate.
  */
-export function calculatePawnDays(pawnDate: Date, redemptionDate: Date): number {
+export function calculatePawnDays(
+  pawnDate: Date | null | undefined,
+  redemptionDate: Date | null | undefined
+): number {
   const pawnUtc = toCalendarUtcMs(pawnDate, 'Ngày cầm')
   const redemptionUtc = toCalendarUtcMs(redemptionDate, 'Ngày chuộc')
 

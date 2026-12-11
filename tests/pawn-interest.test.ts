@@ -248,6 +248,48 @@ describe('sessionStorage hydration safety', () => {
     assert.equal(asset.pawn_money, '10,000,000')
   })
 
+  it('does not substitute default dates when saved single asset has invalid or missing dates', () => {
+    const mockStorage = createMockSessionStorage({
+      asset: JSON.stringify({
+        pawn_date: 'not-a-date',
+        redemption_date: localDate(2026, 12, 10).toISOString(),
+        pawn_money: '10,000,000',
+        total_days: 10,
+      }),
+    })
+    globalThis.sessionStorage = mockStorage as unknown as Storage
+
+    const asset = init_asset()
+    assert.equal(asset.pawn_money, '10,000,000')
+    assert.equal(asset.pawn_date, null)
+    assert.ok(asset.redemption_date instanceof Date)
+    assert.equal(asset.total_days, 0)
+    assert.throws(
+      () => total_pawn_days(asset.pawn_date, asset.redemption_date),
+      /Ngày cầm không hợp lệ/
+    )
+  })
+
+  it('keeps reversed dates and sets total_days to 0 for single asset error handling', () => {
+    const mockStorage = createMockSessionStorage({
+      asset: JSON.stringify({
+        pawn_date: localDate(2026, 12, 10).toISOString(),
+        redemption_date: localDate(2026, 12, 1).toISOString(),
+        pawn_money: '10,000,000',
+        total_days: 10,
+      }),
+    })
+    globalThis.sessionStorage = mockStorage as unknown as Storage
+
+    const asset = init_asset()
+    assert.equal(asset.pawn_money, '10,000,000')
+    assert.equal(asset.total_days, 0)
+    assert.throws(
+      () => total_pawn_days(asset.pawn_date, asset.redemption_date),
+      /Ngày chuộc không được trước ngày cầm/
+    )
+  })
+
   it('recalculates valid asset-array items and preserves entries with missing, invalid, or reversed dates in legacyItems', () => {
     const mockStorage = createMockSessionStorage({
       'asset-array': JSON.stringify([

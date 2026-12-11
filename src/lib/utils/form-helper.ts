@@ -6,7 +6,10 @@ import {
   parseMoneyValue,
 } from './interest-calculator'
 
-export const total_pawn_days = (pawn_date: Date, redemption_date: Date): number => {
+export const total_pawn_days = (
+  pawn_date: Date | null | undefined,
+  redemption_date: Date | null | undefined
+): number => {
   return calculatePawnDays(pawn_date, redemption_date)
 }
 
@@ -94,16 +97,26 @@ export const init_asset = (): TheAsset => {
   }
 
   try {
-    const parsed = JSON.parse(save_asset) as Partial<TheAsset>
-    const pawn_date = new Date(parsed.pawn_date ?? '')
-    const redemption_date = new Date(parsed.redemption_date ?? '')
-    const pawn_money =
-      typeof parsed.pawn_money === 'string' ? format_money_input(parsed.pawn_money) : ''
+    const parsed = JSON.parse(save_asset)
+    if (!parsed || typeof parsed !== 'object') {
+      return defaultAsset
+    }
 
-    if (!is_valid_date(pawn_date) || !is_valid_date(redemption_date)) {
+    const record = parsed as Partial<TheAsset>
+    const parsedPawnDate = record.pawn_date ? new Date(record.pawn_date) : null
+    const parsedRedemptionDate = record.redemption_date ? new Date(record.redemption_date) : null
+    const pawn_date = is_valid_date(parsedPawnDate) ? parsedPawnDate : null
+    const redemption_date = is_valid_date(parsedRedemptionDate) ? parsedRedemptionDate : null
+    const pawn_money =
+      typeof record.pawn_money === 'string' ? format_money_input(record.pawn_money) : ''
+
+    if (!pawn_date || !redemption_date) {
+      // Do not substitute default dates when stored dates are missing/invalid; keep pawn_money and let UI report the error
       return {
-        ...defaultAsset,
+        pawn_date,
         pawn_money,
+        total_days: 0,
+        redemption_date,
       }
     }
 

@@ -12,17 +12,19 @@
   let date_error = ''
 
   const on_add_click = () => {
-    if (!asset.pawn_money || date_error) return
+    if (!asset.pawn_money || date_error || !asset.pawn_date || !asset.redemption_date) return
 
-    const days = total_pawn_days(asset.pawn_date, asset.redemption_date)
+    const pawnDate = new Date(asset.pawn_date)
+    const redemptionDate = new Date(asset.redemption_date)
+    const days = total_pawn_days(pawnDate, redemptionDate)
     asset_array = [
       ...asset_array,
       {
         id: crypto.randomUUID(),
         pawn_money: asset.pawn_money,
         total_days: days,
-        pawn_date: new Date(asset.pawn_date),
-        redemption_date: new Date(asset.redemption_date),
+        pawn_date: pawnDate,
+        redemption_date: redemptionDate,
       },
     ]
 
@@ -30,15 +32,17 @@
   }
 
   const apply_dates_to_legacy_items = () => {
-    if (!legacy_items.length || date_error) return
+    if (!legacy_items.length || date_error || !asset.pawn_date || !asset.redemption_date) return
 
-    const days = total_pawn_days(asset.pawn_date, asset.redemption_date)
+    const pawnDate = new Date(asset.pawn_date)
+    const redemptionDate = new Date(asset.redemption_date)
+    const days = total_pawn_days(pawnDate, redemptionDate)
     const migrated: TheAssetItem[] = legacy_items.map(item => ({
       id: item.id,
       pawn_money: item.pawn_money,
       total_days: days,
-      pawn_date: new Date(asset.pawn_date),
-      redemption_date: new Date(asset.redemption_date),
+      pawn_date: pawnDate,
+      redemption_date: redemptionDate,
     }))
 
     asset_array = [...asset_array, ...migrated]
