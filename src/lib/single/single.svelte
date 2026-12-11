@@ -6,13 +6,27 @@
   import SingleResult from './components/single-result.svelte'
 
   let asset: TheAsset = init_asset()
+  let date_error = ''
 
-  $: asset.total_days = total_pawn_days(asset.pawn_date, asset.redemption_date)
-  $: sessionStorage.setItem('asset', JSON.stringify(asset))
+  $: {
+    try {
+      asset.total_days = total_pawn_days(asset.pawn_date, asset.redemption_date)
+      date_error = ''
+    } catch (error) {
+      asset.total_days = 0
+      date_error = error instanceof Error ? error.message : 'Ngày không hợp lệ'
+    }
+  }
+
+  $: if (!date_error) {
+    sessionStorage.setItem('asset', JSON.stringify(asset))
+  }
 </script>
 
 <div class="flex w-full flex-col gap-4 sm:max-w-3xl sm:flex-row-reverse">
-  <SingleResult {asset} />
+  <SingleResult
+    {asset}
+    {date_error} />
   <div class="flex w-full flex-col gap-3 sm:gap-4 sm:border sm:p-2">
     <CPawnMoney bind:value={asset.pawn_money} />
     <CDateInput
@@ -27,7 +41,10 @@
         class="border border-white bg-slate-600 px-2 py-1 font-bold tracking-widest text-yellow-300 sm:h-12"
         disabled
         type="text"
-        value={asset.total_days} />
+        value={date_error ? '' : asset.total_days} />
+      {#if date_error}
+        <p class="text-sm text-red-400">{date_error}</p>
+      {/if}
     </div>
   </div>
 </div>

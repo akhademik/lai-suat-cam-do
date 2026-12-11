@@ -1,62 +1,92 @@
-import type { MoneyAmount, InterestResult, Asset, AssetGroup } from '../types/pawn-shop'
-import type { InterestRate } from '../config/interest-rates'
+export const DAYS_PER_MONTH = 30
+export const ONE_DAY_MS = 24 * 60 * 60 * 1000
+export const INTEREST_ROUNDING_UNIT = 1000
 
-// Convert string money to MoneyAmount object
-export function parseMoneyAmount(amount: string): MoneyAmount {
+/**
+ * Normalize a Date to UTC midnight of its local calendar date to avoid
+ * hour-of-day, timezone offset, and DST drift when subtracting dates.
+ */
+function toCalendarUtcMs(date: Date, label: string): number {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    throw new Error(`${label} không hợp lệ`)
+  }
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+/**
+ * Calculate billable pawn days: max(1, calendarDays(pawnDate -> redemptionDate)).
+ * Throws if either date is invalid or if redemptionDate is before pawnDate.
+ */
+export function calculatePawnDays(pawnDate: Date, redemptionDate: Date): number {
+  const pawnUtc = toCalendarUtcMs(pawnDate, 'Ngày cầm')
+  const redemptionUtc = toCalendarUtcMs(redemptionDate, 'Ngày chuộc')
+
+  if (redemptionUtc < pawnUtc) {
+    throw new Error('Ngày chuộc không được trước ngày cầm')
+  }
+
+  const calendarDays = (redemptionUtc - pawnUtc) / ONE_DAY_MS
+  return Math.max(1, calendarDays)
+}
+
+/**
+ * Round interest to the nearest 1,000 VND.
+ */
+export function roundInterest(interest: number): number {
+  if (!Number.isFinite(interest) || interest < 0) {
+    throw new Error('Tiền lãi không hợp lệ')
+  }
+  return Math.round(interest / INTEREST_ROUNDING_UNIT) * INTEREST_ROUNDING_UNIT
+}
+
+/**
+ * Calculate unrounded simple daily interest using a fixed 30-day month.
+ */
+export function calculateRawInterest(
+  principal: number,
+  monthlyRate: number,
+  totalDays: number
+): number {
+  if (!Number.isFinite(principal) || principal < 0) {
+    throw new Error('Số tiền cầm không hợp lệ')
+  }
+  if (!Number.isFinite(monthlyRate) || monthlyRate < 0) {
+    throw new Error('Lãi suất không hợp lệ')
+  }
+  if (!Number.isFinite(totalDays) || !Number.isInteger(totalDays) || totalDays < 1) {
+    throw new Error('Số ngày tính lãi không hợp lệ')
+  }
+
+  return (principal * monthlyRate * totalDays) / DAYS_PER_MONTH
+}
+
+/**
+ * Calculate rounded interest for a single pawn item.
+ */
+export function calculateInterestAmount(
+  principal: number,
+  monthlyRate: number,
+  totalDays: number
+): number {
+  return roundInterest(calculateRawInterest(principal, monthlyRate, totalDays))
+}
+
+export function parseMoneyValue(amount: string): number {
   const raw = amount.trim()
-  const value = Number(raw.replace(/,/g, ''))
-  return { raw, value }
-}
-
-// Format number to MoneyAmount
-export function formatMoneyAmount(value: number): MoneyAmount {
-  const raw = value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  return { raw, value }
-}
-
-// Calculate interest for a single amount
-export function calculateInterest(
-  principal: MoneyAmount,
-  days: number,
-  rate: InterestRate
-): InterestResult {
-  const interest = (principal.value * rate.value * days) / 30
-  const roundedInterest = Math.round(interest / 1000) * 1000
-  const total = principal.value + roundedInterest
-
-  return {
-    principal,
-    rate: rate.value,
-    interest: formatMoneyAmount(roundedInterest),
-    total: formatMoneyAmount(total)
+  if (!raw) {
+    return 0
   }
+  const normalized = raw.replace(/,/g, '')
+  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+    throw new Error('Số tiền cầm không hợp lệ')
+  }
+  const value = Number(normalized)
+  if (!Number.isFinite(value)) {
+    throw new Error('Số tiền cầm không hợp lệ')
+  }
+  return value
 }
 
-// Calculate interest for multiple assets
-export function calculateGroupInterest(assets: Asset[], rate: InterestRate): AssetGroup {
-  let totalPrincipalValue = 0
-  let totalInterestValue = 0
-
-  const calculatedAssets = assets.map(asset => {
-    const result = calculateInterest(asset.amount, asset.dateRange.totalDays, rate)
-    totalPrincipalValue += asset.amount.value
-    totalInterestValue += result.interest.value
-    return {
-      ...asset,
-      calculations: [result]
-    }
-  })
-
-  return {
-    assets: calculatedAssets,
-    summary: {
-      totalPrincipal: formatMoneyAmount(totalPrincipalValue),
-      calculations: [{
-        principal: formatMoneyAmount(totalPrincipalValue),
-        rate: rate.value,
-        interest: formatMoneyAmount(totalInterestValue),
-        total: formatMoneyAmount(totalPrincipalValue + totalInterestValue)
-      }]
-    }
-  }
+export function formatMoney(value: number): string {
+  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
